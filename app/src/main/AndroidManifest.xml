@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="false"
         android:label="YarnLoop Auto (Alpha)"
@@ -18,5 +20,8 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_config" />
         </service>
+        <receiver
+            android:name=".ScanActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>
