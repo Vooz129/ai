@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">YarnLoop Auto</string>
+    <string name="accessibility_description">Allows YarnLoop Auto to inspect the game screen and perform user-requested gestures.</string>
+</resources>
