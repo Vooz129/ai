@@ -1,12 +1,14 @@
 package com.yarnloop.auto
 
 import android.app.Activity
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -37,7 +39,7 @@ class MainActivity : Activity() {
         root.addView(text("Локальное зрение · без Root", 15f))
         statusView = text("Статус: проверка службы…", 14f)
         root.addView(statusView)
-        root.addView(button("1. Включить специальное разрешение") {
+        root.addView(button("1. Включить службу доступности (один раз)") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
         root.addView(button("2. Перейти к игре") {
@@ -50,7 +52,7 @@ class MainActivity : Activity() {
         root.addView(resultView)
         root.addView(button("Обновить статус") { refreshStatus(); refreshResult() })
         root.addView(text("Как сканировать: включи службу и уведомления, открой игру, раскрой шторку и нажми «Сканировать экран» в уведомлении YarnLoop Auto. Через 3 секунды снимок будет сохранён; вернись сюда и нажми «Обновить статус».", 13f))
-        root.addView(text("Распознавание работает локально, без отправки экрана в интернет. Это компьютерное зрение, а не обученная нейросеть: сетка 3×3 приблизительная, ходы автоматически не выполняются. На Xiaomi/Redmi разреши автозапуск и отключи ограничения батареи для приложения, если MIUI отключает службу.", 13f))
+        root.addView(text("Нужны только два доступа: служба специальных возможностей и уведомления. Android требует включить их вручную; после этого они не должны спрашиваться при каждом запуске. Приложение не запрашивает контакты, камеру, микрофон или местоположение. Распознавание локальное, но пока это не обученная нейросеть и автопрохождения нет. На Xiaomi/Redmi отключи ограничения батареи, если MIUI останавливает службу.", 13f))
         setContentView(ScrollView(this).apply { addView(root) })
         refreshStatus()
         enableNotificationsIfNeeded()
@@ -69,7 +71,9 @@ class MainActivity : Activity() {
     private fun enableNotificationsIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            && !prefs.getBoolean(KEY_NOTIFICATION_PROMPTED, false)
         ) {
+            prefs.edit().putBoolean(KEY_NOTIFICATION_PROMPTED, true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
         }
     }
@@ -78,21 +82,35 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            if (!prefs.getBoolean(KEY_NOTIFICATION_PROMPTED, false)) {
+                prefs.edit().putBoolean(KEY_NOTIFICATION_PROMPTED, true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+            } else {
+                openNotificationSettings()
+            }
         } else {
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            openNotificationSettings()
         }
     }
 
     private fun refreshStatus() {
-        val ready = prefs.getBoolean(GameAccessibilityService.KEY_SERVICE_READY, false)
+        val serviceEnabled = getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any {
+                it.resolveInfo.serviceInfo.packageName == packageName &&
+                    it.resolveInfo.serviceInfo.name == GameAccessibilityService::class.java.name
+            }
         val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
         statusView.text = when {
-            !ready -> "Статус: включи службу в специальных возможностях"
+            !serviceEnabled -> "Статус: один раз включи YarnLoop Auto в специальных возможностях"
             !notificationsAllowed -> "Статус: разреши уведомления, чтобы сканировать игру"
             else -> "Статус: служба и уведомления включены ✓"
         }
+    }
+
+    private fun openNotificationSettings() {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
 
     private fun refreshResult() {
@@ -101,5 +119,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val NOTIFICATION_PERMISSION_REQUEST = 41
+        private const val KEY_NOTIFICATION_PROMPTED = "notification_permission_prompted"
     }
 }
